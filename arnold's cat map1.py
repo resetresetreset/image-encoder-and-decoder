@@ -1,3 +1,5 @@
+import os
+from datetime import datetime
 from PIL import Image
 from pathlib import Path
 import numpy as np
@@ -178,6 +180,13 @@ def main():
     plt.imshow(result, cmap='gray')
     plt.axis('off')
     plt.show()
+
+    # сохранение результата
+    os.makedirs("results", exist_ok=True)
+    timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+    filename = f"results/{timestamp}.png"
+    Image.fromarray(result.astype(np.uint8)).save(filename)
+    print(f"Сохранено: {filename}")
 
 
 if __name__ == "__main__":
