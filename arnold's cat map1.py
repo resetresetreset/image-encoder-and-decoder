@@ -1,4 +1,5 @@
 from PIL import Image
+from pathlib import Path
 import numpy as np
 import matplotlib.pyplot as plt
 
@@ -17,7 +18,7 @@ class ArnoldCipher:
         self.cipher_key = self.transform_key(self.key3)
 
     @staticmethod
-    def find_period(N, max_iter=1_000_000):
+    def find_period(N, max_iter=1_000_000): #находит период возращения изображения размера n*n для алгоритма окрошка из кошки
         A = np.array([[2, 1], [1, 1]]) % N
         M = A.copy()
         period = 1
@@ -29,16 +30,16 @@ class ArnoldCipher:
         return period
 
     @staticmethod
-    def transform_key(key):
+    def transform_key(key): #переводит 3 ключ шифрования в числовой вид
         return [ord(c) for c in key]
 
     @staticmethod
-    def key_reading_for_mixing(period, key):
+    def key_reading_for_mixing(period, key): #трансформирует ключ шифрования 1 в смещение
 
         return period // 2 + ((-1) ** (period // (key % period + 1))) * ((key + period) % int(0.1 * period))
 
     @staticmethod
-    def cat_arnold(image, itera, length):
+    def cat_arnold(image, itera, length): #первая часть алгоритма шифрования окрошка из кошки
         f = [[1, 0], [0, 1]]
         for _ in range(itera):
             f = [
@@ -52,7 +53,7 @@ class ArnoldCipher:
         return new_img
 
     @staticmethod
-    def cat_arnold2(image, itera, length):
+    def cat_arnold2(image, itera, length): #вторая часть алгоритма окрошка из кошки
         f = [[1, 0], [0, 1]]
         for _ in range(itera):
             f = [
@@ -65,27 +66,27 @@ class ArnoldCipher:
                 new_img[(f[0][0] * x + f[0][1] * y) % length][(f[1][0] * x + f[1][1] * y) % length] = image[x][y]
         return new_img
 
-    def poly_plus(self, image):
+    def poly_plus(self, image): #полиалфавитное шифрование алгоритма
         l = len(self.cipher_key)
         cou = 0
         for x in range(len(image)):
             for y in range(len(image)):
                 for ch in range(3):
-                    image[x][y][ch] = (image[x][y][ch] + self.cipher_key[cou]) % 256
+                    image[x][y][ch] = (int(image[x][y][ch]) + self.cipher_key[cou]) % 256
                 cou = (cou + 1) % l
         return image
 
-    def poly_minus(self, image):
+    def poly_minus(self, image): #полиалфавитная дешифровка
         l = len(self.cipher_key)
         cou = 0
         for x in range(len(image)):
             for y in range(len(image)):
                 for ch in range(3):
-                    image[x][y][ch] = (image[x][y][ch] - self.cipher_key[cou]) % 256
+                    image[x][y][ch] = (int(image[x][y][ch]) - self.cipher_key[cou]) % 256
                 cou = (cou + 1) % l
         return image
 
-    def encoding_image(self):
+    def encoding_image(self): #шифрование изображения
         img = self.image.copy()
         for _ in range(self.key2):
             img = self.cat_arnold(img, self.period - self.mix_count, self.size)
@@ -93,14 +94,14 @@ class ArnoldCipher:
             img = self.cat_arnold2(img, self.period - self.mix_count, self.size)
         return img
 
-    def decoding_image(self):
+    def decoding_image(self): #дешифрование изображения
         img = self.image.copy()
         for _ in range(self.key2):
             img = self.cat_arnold2(img, self.mix_count, self.size)
             img = self.poly_minus(img)
             img = self.cat_arnold(img, self.mix_count, self.size)
         return img
-def to_square(arr):
+def to_square(arr): #конвертирует изображение в квадратное
     q = arr.shape
     a = q[0]
     b = q[1]
@@ -111,7 +112,7 @@ def to_square(arr):
         new_arr = []
         for i in range(a):
             new_arr.append(np.concatenate([black_column, arr[i]]))
-        return np.array(new_arr)   # <-- тут был список, поправил
+        return np.array(new_arr)
     else:
         black_string = np.array([[[0, 0, 0] for j in range(b)] for i in range(b - a)])
         new_arr = np.concatenate([black_string, arr])

@@ -1,23 +1,24 @@
-from PIL import Image
+from pathlib import Path
+
 import numpy as np
 import matplotlib.pyplot as plt
+from PIL import Image, UnidentifiedImageError
 
+
+# ============================ ШИФР АРНОЛЬДА ============================
 
 class ArnoldCipher:
     def __init__(self, image, key1, key2, key3):
-        # --- данные объекта ---
         self.image = image
         self.size = max(image.shape[:2])
         self.key1 = int(key1)
         self.key2 = int(key2)
         self.key3 = key3
 
-        # --- производные данные, которые считаем один раз ---
         self.period = self.find_period(self.size)
         self.mix_count = self.key_reading_for_mixing(self.period, self.key1)
         self.cipher_key = self.transform_key(self.key3)
 
-    # ---------- вспомогательные "методы" ----------
     @staticmethod
     def find_period(N, max_iter=1_000_000):
         A = np.array([[2, 1], [1, 1]]) % N
@@ -36,7 +37,7 @@ class ArnoldCipher:
 
     @staticmethod
     def key_reading_for_mixing(period, key):
-        return period // 2 + ((-1) ** (period // 200)) * ((key + period) % 11)
+        return period // 2 + ((-1) ** (period // (key % period + 1))) * ((key + period) % int(0.1 * period))
 
     @staticmethod
     def cat_arnold(image, itera, length):
@@ -72,7 +73,7 @@ class ArnoldCipher:
         for x in range(len(image)):
             for y in range(len(image)):
                 for ch in range(3):
-                    image[x][y][ch] = (image[x][y][ch] + self.cipher_key[cou]) % 256
+                    image[x][y][ch] = (int(image[x][y][ch]) + self.cipher_key[cou]) % 256
                 cou = (cou + 1) % l
         return image
 
@@ -82,11 +83,10 @@ class ArnoldCipher:
         for x in range(len(image)):
             for y in range(len(image)):
                 for ch in range(3):
-                    image[x][y][ch] = (image[x][y][ch] - self.cipher_key[cou]) % 256
+                    image[x][y][ch] = (int(image[x][y][ch]) - self.cipher_key[cou]) % 256
                 cou = (cou + 1) % l
         return image
 
-    # ---------- "публичные" действия ----------
     def encoding_image(self):
         img = self.image.copy()
         for _ in range(self.key2):
@@ -102,65 +102,103 @@ class ArnoldCipher:
             img = self.poly_minus(img)
             img = self.cat_arnold(img, self.mix_count, self.size)
         return img
+
+
+# ============================ УТИЛИТЫ ============================
+
 def to_square(arr):
-    q = arr.shape
-    a = q[0]
-    b = q[1]
+    a, b = arr.shape[:2]
     if a == b:
         return arr
-    elif a > b:
-        black_column = np.array([[0, 0, 0] for i in range(a - b)])
-        new_arr = []
-        for i in range(a):
-            new_arr.append(np.concatenate([black_column, arr[i]]))
-        return np.array(new_arr)   # <-- тут был список, поправил
+    channels = arr.shape[2] if arr.ndim == 3 else 1
+    if a > b:
+        black_column = np.zeros((a - b, channels), dtype=arr.dtype)
+        return np.array([np.concatenate([black_column, arr[i]]) for i in range(a)])
     else:
-        black_string = np.array([[[0, 0, 0] for j in range(b)] for i in range(b - a)])
-        new_arr = np.concatenate([black_string, arr])
-        return new_arr
+        black_string = np.zeros((b - a, b, channels), dtype=arr.dtype)
+        return np.concatenate([black_string, arr])
 
-img = Image.open('q.jpg')
-arr = np.array(img)
 
-redacted_image = to_square(arr)
-plt.imshow(redacted_image, cmap='gray')
-plt.axis('off')
-plt.show()
+# ============================ ВВОД ============================
 
-print("что вы хотите сделать:")
-target = input("введите цифру(1-шифровка, 2-дешифровка):")
-while target != "1" and target != "2":   # <-- было 'or', из-за чего цикл всегда срабатывал
-    print("ошибка")
-    target = input("введите цифру(1-шифровка, 2-дешифровка):")
+def ask_image_path(prompt: str = "Введите путь к изображению: ") -> str:
+    """Запрашивает путь, пока не будет указан существующий файл."""
+    while True:
+        raw = input(prompt).strip().strip('"').strip("'")
+        path = Path(raw)
+        if path.is_file():
+            return str(path)
+        print(f"Файл не найден: {path}")
 
-key1 = input("Введите ключ шифрования 1 (число):")
-while not key1.isdigit():
-    print("error")
-    key1 = input("Введите ключ шифрования 1 (число):")
 
-while True:
-    keyp = input("Введите ключ шифрования 2 (число <= 30):")
+def ask_choice(prompt: str, valid: set[str], error: str = "ошибка") -> str:
+    value = input(prompt).strip()
+    while value not in valid:
+        print(error)
+        value = input(prompt).strip()
+    return value
+
+
+def ask_int(prompt: str, max_value: int | None = None, error: str = "error") -> int:
+    while True:
+        raw = input(prompt).strip()
+        if not raw.isdigit():
+            print(error)
+            continue
+        value = int(raw)
+        if max_value is not None and value > max_value:
+            print(f"Число должно быть меньше {max_value}.")
+            continue
+        return value
+
+
+# ============================ ПАЙПЛАЙН ============================
+
+def load_image(path: str) -> np.ndarray:
+    img = Image.open(path).convert("RGB")
+    return to_square(np.array(img))
+
+
+def show_image(image: np.ndarray) -> None:
+    plt.imshow(image, cmap='gray')
+    plt.axis('off')
+    plt.show()
+
+
+def main() -> None:
+    # 1. Путь к изображению
+    path = ask_image_path()
+
+    # 2. Загрузка
     try:
-        key2 = int(keyp)
-    except ValueError:
-        print("error")
-        continue
-    if key2 > 30:
-        print("Число должно быть меньше 30.")
-        continue
-    break
+        redacted_image = load_image(path)
+    except (OSError, UnidentifiedImageError) as e:
+        print(f"Не удалось открыть изображение: {e}")
+        return
 
-key3 = input("Введите ключ шифрования 3 (пароль):").replace(" ", "")
+    show_image(redacted_image)
 
-# создаём ОБЪЕКТ — конкретный шифровальщик для этой картинки и этих ключей
-cipher = ArnoldCipher(redacted_image, key1, key2, key3)
+    # 3. Действие
+    target = ask_choice(
+        "что вы хотите сделать:\nвведите цифру(1-шифровка, 2-дешифровка):",
+        valid={"1", "2"},
+    )
 
-match target:
-    case "1":
-        result = cipher.encoding_image()
-    case "2":
-        result = cipher.decoding_image()
+    # 4. Ключи
+    key1 = ask_int("Введите ключ шифрования 1 (число):")
+    key2 = ask_int("Введите ключ шифрования 2 (число <= 30):", max_value=30)
+    key3 = input("Введите ключ шифрования 3 (пароль):").strip()
+    if not key3:
+        print("Пароль не может быть пустым.")
+        return
 
-plt.imshow(result, cmap='gray')
-plt.axis('off')
-plt.show()
+    # 5. Шифрование / дешифрование
+    cipher = ArnoldCipher(redacted_image, key1, key2, key3)
+    result = cipher.encoding_image() if target == "1" else cipher.decoding_image()
+
+    # 6. Показ результата
+    show_image(result)
+
+
+if __name__ == "__main__":
+    main()
